@@ -3,7 +3,7 @@
 <head>
  <meta charset="UTF-8" />
  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
- <title>PrintCAD Studio v4.9 — 3D вытягивание любых рёбер (X/Y/Z), Автосохранение, Топология, Рулетка</title>
+ <title>PrintCAD Studio v5.0 — 3D вытягивание любых рёбер (X/Y/Z), Автосохранение, Топология, Рулетка</title>
  <style>
  :root {
  --bg-dark: #14171c;
@@ -115,6 +115,7 @@
  padding: 5px 8px; border-radius: 6px; cursor: pointer;
  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500;
  transition: background 0.15s, color 0.15s; white-space: nowrap;
+ touch-action: manipulation;
  }
  .btn:hover { background: var(--bg-hover); }
  .btn.active { background: var(--accent); color: #fff; }
@@ -287,7 +288,7 @@
 
  .modal-backdrop {
  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
- display: none; align-items: center; justify-content: center; z-index: 100;
+ display: none; align-items: center; justify-content: center; z-index: 500;
  backdrop-filter: blur(4px);
  }
  .modal-backdrop.open { display: flex; }
@@ -399,13 +400,13 @@
  #ar-live-overlay {
  position: fixed; inset: 0; z-index: 300;
  display: none; flex-direction: column; justify-content: space-between;
- background: #000; touch-action: none;
+ background: #000; touch-action: none; pointer-events: none;
  }
  #ar-live-overlay.webxr-mode {
  background: transparent !important;
  background-color: transparent !important;
  }
- #ar-live-overlay.open { display: flex; }
+ #ar-live-overlay.open { display: flex; pointer-events: auto; }
  #ar-video {
  position: absolute; inset: 0; width: 100%; height: 100%;
  object-fit: cover; z-index: 1;
@@ -452,7 +453,7 @@
  <header id="topbar">
  <div class="brand">
  <span>🧊 PrintCAD Studio</span>
- <span class="brand-badge">v4.9</span>
+ <span class="brand-badge">v5.0</span>
  </div>
 
  <div class="toolbar-group">
@@ -885,7 +886,7 @@
 
  <footer id="statusbar">
  <div id="status-msg">Загрузка 3D-движка...</div>
- <div>Единицы: <b>мм (Z-вверх в STL)</b> • Автосохранение ВКЛ • PrintCAD Studio v4.9</div>
+ <div>Единицы: <b>мм (Z-вверх в STL)</b> • Автосохранение ВКЛ • PrintCAD Studio v5.0</div>
  </footer>
  </div>
 
@@ -1040,7 +1041,7 @@
  <!-- MODAL: HELP -->
  <div class="modal-backdrop" id="modal-help">
  <div class="modal" style="max-width:560px;">
- <div class="modal-header"><span>❓ PrintCAD Studio v4.9 — Что нового</span><button class="icon-btn" id="close-help">✖</button></div>
+ <div class="modal-header"><span>❓ PrintCAD Studio v5.0 — Что нового</span><button class="icon-btn" id="close-help">✖</button></div>
  <div class="modal-body" style="line-height:1.6; font-size:13px;">
  <ul style="padding-left:18px;">
  <li><b>📋 ТЗ на стену в 3D и AR:</b> нажмите <b>📋 ТЗ / Потолок</b>, загрузите фото техзадания и повесьте его вертикально на стену в помещении или на улице.</li>
@@ -2216,7 +2217,7 @@
  ctx.fillStyle = '#10b981'; ctx.font = 'bold 21px -apple-system, sans-serif';
  ctx.fillText('✔ Готово к 3D-печати / AR', 548, 786);
  ctx.fillStyle = '#64748b'; ctx.font = '17px -apple-system, sans-serif';
- ctx.fillText('PrintCAD Studio v4.9 • Масштаб 1:1', 548, 845);
+ ctx.fillText('PrintCAD Studio v5.0 • Масштаб 1:1', 548, 845);
 
  return c.toDataURL('image/png');
  }
@@ -2787,8 +2788,11 @@ def Xform "Scene"
  }
 
  function openArModal() {
- const solids = objects.filter(o => o.role !== 'hole' && !o.hidden && o.mesh);
  closeAllMobileDrawers();
+ modalAr.style.display = '';
+ modalAr.classList.add('open');
+ try {
+ const solids = objects.filter(o => o.role !== 'hole' && !o.hidden && o.mesh);
  const hasCeil = solids.some(o => o.type === 'ceiling_sheet');
  document.getElementById('ar-include-blueprint').checked = solids.length > 0 && !hasCeil;
  if (solids.length > 0) {
@@ -2796,7 +2800,9 @@ def Xform "Scene"
  } else {
  document.getElementById('ar-model-dims').textContent = 'Сцена пуста — можно снять замер по точкам LiDAR в AR';
  }
- modalAr.classList.add('open');
+ } catch (err) {
+ console.warn('openArModal preview error:', err);
+ }
 
  const xrBtn = document.getElementById('btn-start-webxr-ar');
  const xrSt = document.getElementById('ar-webxr-status');
@@ -2813,8 +2819,20 @@ def Xform "Scene"
  }
  }
 
- document.getElementById('btn-open-ar').addEventListener('click', openArModal);
- document.getElementById('btn-open-ar-bot').addEventListener('click', openArModal);
+ ['btn-open-ar', 'btn-open-ar-bot'].forEach(id => {
+ const el = document.getElementById(id);
+ if (!el) return;
+ let lastTap = 0;
+ const trigger = (e) => {
+ const now = Date.now();
+ if (now - lastTap < 300) return;
+ lastTap = now;
+ e.stopPropagation();
+ openArModal();
+ };
+ el.addEventListener('click', trigger);
+ el.addEventListener('touchend', (e) => { e.preventDefault(); trigger(e); }, { passive: false });
+ });
  document.getElementById('close-ar').addEventListener('click', () => modalAr.classList.remove('open'));
  document.getElementById('cancel-ar').addEventListener('click', () => modalAr.classList.remove('open'));
  document.getElementById('ar-include-blueprint').addEventListener('change', refreshArPackage);
@@ -2834,7 +2852,7 @@ def Xform "Scene"
  const arOverlay = document.getElementById('ar-live-overlay');
  const arVideo = document.getElementById('ar-video');
  const arCanvasWrap = document.getElementById('ar-canvas-wrap');
- let arStream = null, arRenderer = null, arScene = null, arCamera = null;
+ let arStream = null, arRenderer = null, arScene = null, arCamera = null, activeXrSession = null;
  let arModelRoot = null, arTzAnchor = null, arBlueprintMesh = null, arReticle = null;
  let arAnimId = null, arModeType = null; // 'camera' | 'webxr'
  let arRotY = 0, arRotX = 0, arPanX = 0, arPanY = 0, arDistCm = 120, arScaleMult = 1.0;
@@ -3250,7 +3268,10 @@ def Xform "Scene"
  }
 
  async function startLiveCameraAr() {
+ if (activeXrSession || arOverlay.classList.contains('open')) await stopArOverlay();
  modalAr.classList.remove('open');
+ arOverlay.style.display = 'flex';
+ arOverlay.style.pointerEvents = 'auto';
  arOverlay.classList.add('open');
  arModeType = 'camera';
  arVideo.style.display = 'block';
@@ -3406,10 +3427,13 @@ def Xform "Scene"
 
  async function startWebXrAr() {
  if (!navigator.xr) { showToast('WebXR не поддерживается в этом браузере'); return; }
+ if (activeXrSession || arOverlay.classList.contains('open')) await stopArOverlay();
  try {
  modalAr.classList.remove('open');
  document.documentElement.classList.add('webxr-active');
  document.body.classList.add('webxr-active');
+ arOverlay.style.display = 'flex';
+ arOverlay.style.pointerEvents = 'auto';
  arOverlay.classList.add('open', 'webxr-mode');
  arModeType = 'webxr';
  arVideo.style.display = 'none';
@@ -3469,6 +3493,7 @@ def Xform "Scene"
  requiredFeatures: ['hit-test']
  });
  }
+ activeXrSession = session;
  arRenderer.xr.setReferenceSpaceType('local');
  await arRenderer.xr.setSession(session);
 
@@ -3583,25 +3608,37 @@ def Xform "Scene"
  try { arVideo.pause(); arVideo.srcObject = null; } catch (e) {}
  }
 
+ const sess = (arRenderer && arRenderer.xr && arRenderer.xr.getSession()) || activeXrSession;
+ activeXrSession = null;
  if (arRenderer) {
  try { arRenderer.setAnimationLoop(null); } catch (e) {}
- const sess = arRenderer.xr ? arRenderer.xr.getSession() : null;
+ }
  if (sess) {
  try {
  await Promise.race([
  sess.end(),
- new Promise(res => setTimeout(res, 350))
+ new Promise(res => setTimeout(res, 400))
  ]);
  } catch (e) {}
  }
+ if (arRenderer) {
+ try { arRenderer.forceContextLoss(); } catch (e) {}
  try { arRenderer.dispose(); } catch (e) {}
  arRenderer = null;
  }
 
  while (arCanvasWrap.firstChild) arCanvasWrap.removeChild(arCanvasWrap.firstChild);
+ // Strip any inline styles injected by XRViewer / WebXR dom-overlay polyfill
  document.documentElement.classList.remove('webxr-active');
  document.body.classList.remove('webxr-active');
+ document.documentElement.style.cssText = '';
+ document.body.style.cssText = '';
  arOverlay.classList.remove('open', 'webxr-mode');
+ arOverlay.style.display = 'none';
+ arOverlay.style.pointerEvents = 'none';
+ appEl.style.display = '';
+ topEl.style.pointerEvents = '';
+
  arModeType = null;
  arToolMode = 'place';
  arModelRoot = null;
@@ -3611,11 +3648,14 @@ def Xform "Scene"
  arLidarGroup = null;
 
  closeAllMobileDrawers();
- requestAnimationFrame(() => {
+ const restoreViewport = () => {
  detectLayoutMode();
  onResize();
- renderer.render(scene, camera);
- });
+ try { renderer.render(scene, camera); } catch (e) {}
+ };
+ restoreViewport();
+ setTimeout(restoreViewport, 120);
+ setTimeout(restoreViewport, 350);
  } finally {
  isStoppingAr = false;
  }
@@ -4431,6 +4471,9 @@ def Xform "Scene"
 
  function openTzCeilModal() {
  closeAllMobileDrawers();
+ modalTzCeil.style.display = '';
+ modalTzCeil.classList.add('open');
+ try {
  const existingCeil = objects.find(o => o.type === 'ceiling_sheet');
  if (existingCeil && existingCeil.ceilingCfg) {
  const c = existingCeil.ceilingCfg;
@@ -4447,12 +4490,26 @@ def Xform "Scene"
  ceilSpots = JSON.parse(JSON.stringify(c.spots || []));
  ceilPolyPts = JSON.parse(JSON.stringify(c.polygonPts || []));
  }
- modalTzCeil.classList.add('open');
  refreshCeilModalPreview();
+ } catch (err) {
+ console.warn('openTzCeilModal error:', err);
+ }
  }
 
- document.getElementById('btn-open-tz-ceil').addEventListener('click', openTzCeilModal);
- document.getElementById('btn-open-tz-ceil-bot').addEventListener('click', openTzCeilModal);
+ ['btn-open-tz-ceil', 'btn-open-tz-ceil-bot'].forEach(id => {
+ const el = document.getElementById(id);
+ if (!el) return;
+ let lastTap = 0;
+ const trigger = (e) => {
+ const now = Date.now();
+ if (now - lastTap < 300) return;
+ lastTap = now;
+ e.stopPropagation();
+ openTzCeilModal();
+ };
+ el.addEventListener('click', trigger);
+ el.addEventListener('touchend', (e) => { e.preventDefault(); trigger(e); }, { passive: false });
+ });
  document.getElementById('btn-ar-open-tz-ceil').addEventListener('click', () => { modalAr.classList.remove('open'); openTzCeilModal(); });
  document.getElementById('close-tz-ceil').addEventListener('click', () => modalTzCeil.classList.remove('open'));
  document.getElementById('cancel-tz-ceil').addEventListener('click', () => modalTzCeil.classList.remove('open'));
@@ -5763,7 +5820,7 @@ def Xform "Scene"
  modalAi2d.classList.remove('open'); showToast('✔ 2D контур в 3D!');
  });
 
- const GEMINI_PROMPT = `Преобразуй мой 2D-чертёж (в мм) в JSON для PrintCAD Studio v4.9. Верни ТОЛЬКО валидный JSON:\n{"objects":[{"type":"box","name":"Корпус","sx":60,"sy":40,"sz":10,"px":0,"py":0,"pz":0,"color":"#3b82f6"}]}\nТипы: box, cylinder, tube (wall), hex, cone, wedge, thread (pitch), sketch (sketchPts:[{x,y}]). Для вырезов: "role":"hole".`;
+ const GEMINI_PROMPT = `Преобразуй мой 2D-чертёж (в мм) в JSON для PrintCAD Studio v5.0. Верни ТОЛЬКО валидный JSON:\n{"objects":[{"type":"box","name":"Корпус","sx":60,"sy":40,"sz":10,"px":0,"py":0,"pz":0,"color":"#3b82f6"}]}\nТипы: box, cylinder, tube (wall), hex, cone, wedge, thread (pitch), sketch (sketchPts:[{x,y}]). Для вырезов: "role":"hole".`;
  document.getElementById('btn-copy-ai-prompt').addEventListener('click', () => navigator.clipboard.writeText(GEMINI_PROMPT).then(() => showToast('📋 Промпт скопирован!')));
  document.getElementById('btn-ai-demo').addEventListener('click', () => { document.getElementById('ai-json-input').value = JSON.stringify({ objects:[{type:'box',name:'Пластина',sx:80,sy:40,sz:6,color:'#3b82f6'},{type:'cylinder',name:'Отв. центр',role:'hole',sx:10,sy:10,sz:12,pz:-2}] }, null, 2); });
  document.getElementById('btn-build-ai-json').addEventListener('click', () => {
@@ -6006,7 +6063,7 @@ def Xform "Scene"
  const solids = objects.filter(o => o.role !== 'hole' && !o.hidden && o.mesh); if (!solids.length) { showToast('Нет деталей'); return; }
  const tris = [], vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), cb = new THREE.Vector3(), ab = new THREE.Vector3(), zUpMat = new THREE.Matrix4().makeRotationX(Math.PI/2);
  solids.forEach(o => { o.mesh.updateMatrixWorld(true); const fullMat = new THREE.Matrix4().multiplyMatrices(zUpMat, o.mesh.matrixWorld); const pos = (o.mesh.geometry.index ? o.mesh.geometry.toNonIndexed() : o.mesh.geometry).attributes.position; for (let i=0;i<pos.count;i+=3){vA.fromBufferAttribute(pos,i).applyMatrix4(fullMat);vB.fromBufferAttribute(pos,i+1).applyMatrix4(fullMat);vC.fromBufferAttribute(pos,i+2).applyMatrix4(fullMat);cb.subVectors(vC,vB);ab.subVectors(vA,vB);cb.cross(ab).normalize();tris.push([cb.x,cb.y,cb.z,vA.x,vA.y,vA.z,vB.x,vB.y,vB.z,vC.x,vC.y,vC.z]);} });
- const buf = new ArrayBuffer(84 + tris.length*50), view = new DataView(buf), hdr = 'PrintCAD Studio v4.9 Binary STL (mm, Z-up)';
+ const buf = new ArrayBuffer(84 + tris.length*50), view = new DataView(buf), hdr = 'PrintCAD Studio v5.0 Binary STL (mm, Z-up)';
  for (let i=0;i<hdr.length;i++) view.setUint8(i, hdr.charCodeAt(i)); view.setUint32(80, tris.length, true);
  let off = 84; for (let i=0;i<tris.length;i++){const t=tris[i];for(let j=0;j<12;j++){view.setFloat32(off,t[j],true);off+=4;}view.setUint16(off,0,true);off+=2;}
  const url = URL.createObjectURL(new Blob([buf],{type:'application/octet-stream'})), a = document.createElement('a'); a.href=url; a.download=`printcad-model-${Date.now().toString().slice(-4)}.stl`; a.click();
@@ -6016,16 +6073,16 @@ def Xform "Scene"
  document.getElementById('btn-export-stl-2').addEventListener('click', exportBinarySTL);
 
  // AUTOSAVE & HISTORY
- const AUTOSAVE_KEY = 'printcad_autosave_v49';
+ const AUTOSAVE_KEY = 'printcad_autosave_v50';
  function serializeItem(o) { const c = Object.assign({}, o); delete c.mesh; return c; }
  function saveAutosave() {
  try {
- localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ version: 4.9, bedSize, quality: currentQuality, objects: objects.map(serializeItem) }));
+ localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ version: 5.0, bedSize, quality: currentQuality, objects: objects.map(serializeItem) }));
  } catch (e) {}
  }
  function loadAutosave() {
  try {
- const raw = localStorage.getItem(AUTOSAVE_KEY) || localStorage.getItem('printcad_autosave_v48');
+ const raw = localStorage.getItem(AUTOSAVE_KEY) || localStorage.getItem('printcad_autosave_v49');
  if (!raw) return false;
  const p = JSON.parse(raw); if (!p || !Array.isArray(p.objects) || !p.objects.length) return false;
  if (p.bedSize) { document.getElementById('bed-size').value = p.bedSize; rebuildBed(p.bedSize, false); }
@@ -6049,7 +6106,7 @@ def Xform "Scene"
  function restoreSnapshot(snapStr) { const data = JSON.parse(snapStr); deleteObjects(objects.map(o => o.id), false); data.forEach(item => { if (item.id>=nextId) nextId=item.id+1; objects.push(item); rebuildMesh(item); }); selectObjects([]); updateObjectList(); updatePrintStats(); }
  document.getElementById('btn-undo').addEventListener('click', () => { if (historyIdx>0) { historyIdx--; restoreSnapshot(history[historyIdx]); saveAutosave(); showToast('Отменено'); } });
  document.getElementById('btn-redo').addEventListener('click', () => { if (historyIdx<history.length-1) { historyIdx++; restoreSnapshot(history[historyIdx]); saveAutosave(); showToast('Повторено'); } });
- document.getElementById('btn-save-proj').addEventListener('click', () => { const url = URL.createObjectURL(new Blob([JSON.stringify({version:4.9,bedSize,objects:objects.map(serializeItem)},null,2)],{type:'application/json'})), a=document.createElement('a'); a.href=url; a.download='printcad-project.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); showToast('Проект сохранён'); });
+ document.getElementById('btn-save-proj').addEventListener('click', () => { const url = URL.createObjectURL(new Blob([JSON.stringify({version:5.0,bedSize,objects:objects.map(serializeItem)},null,2)],{type:'application/json'})), a=document.createElement('a'); a.href=url; a.download='printcad-project.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); showToast('Проект сохранён'); });
  document.getElementById('btn-load-proj').addEventListener('click', () => document.getElementById('file-load-proj').click());
  document.getElementById('file-load-proj').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const p = JSON.parse(r.result); if (p.bedSize) { document.getElementById('bed-size').value = p.bedSize; rebuildBed(p.bedSize, true); } restoreSnapshot(JSON.stringify(p.objects||[])); pushHistory(); showToast('Проект загружен'); } catch { showToast('Ошибка файла'); } }; r.readAsText(f); e.target.value=''; });
 
@@ -6197,7 +6254,7 @@ def Xform "Scene"
  } else {
  updateObjectList();
  updatePrintStats();
- showToast('PrintCAD Studio v4.9 готов! Откройте 📋 ТЗ/Потолок или 🥽 AR.');
+ showToast('PrintCAD Studio v5.0 готов! Откройте 📋 ТЗ/Потолок или 🥽 AR.');
  }
  } catch (err) {
  console.error(err);
